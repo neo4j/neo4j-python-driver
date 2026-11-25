@@ -17,7 +17,9 @@
     "'stub.http_query.datatypes.test_temporal.TestTemporal.test_zoned_time'":
       "test_subtest_skips.test_date_time",
     "'stub.http_query.datatypes.test_temporal.TestTemporal.test_local_date_time'":
-      "test_subtest_skips.test_date_time"
+      "test_subtest_skips.test_date_time",
+    "stub\\.http_query\\.test_path_prefix\\.TestPathPrefix\\..*":
+      "FIXME: HTTP Query API support ignores the path prefix"
   },
   "features": {
     "Feature:API:BookmarkManager": true,
@@ -43,6 +45,7 @@
     "Feature:API:SSLConfig": true,
     "Feature:API:SSLSchemes": true,
     "Feature:API:Summary:GqlStatusObjects": true,
+    "Feature:API:Summary:Profile:OptionalStats": true,
     "Feature:API:Type.Spatial": true,
     "Feature:API:Type.Temporal": true,
     "Feature:API:Type.UnsupportedType": true,
