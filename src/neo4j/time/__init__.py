@@ -230,9 +230,10 @@ class UnsupportedTzinfoWarning(Warning):
     """
     Warning used for unsupported tzinfo implementations.
 
-    The driver's temporal types were designed to be used with pytz.
-    Other datetime.tzinfo implementations are not supported and are unlikely
-    to work well. This warning may be turned into an error in a future version.
+    The driver's temporal types were designed to be used with ``pytz``.
+    Using other :class:`datetime.tzinfo` implementations is not supported and
+    is unlikely to work well. This warning may be turned into an error in a
+    future version.
     """
 
 
@@ -2459,7 +2460,7 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
         Convert from a native Python :class:`datetime.datetime` value.
 
         If the give class:`datetime.datetime` contains :attr:`datetime.tzinfo`
-        and that ``tzinfo` is not a subclass of :class:`pytz.BaseTzInfo` a
+        and that ``tzinfo`` is not a subclass of :class:`pytz.BaseTzInfo` a
         conversion on a best-effort basis is attempted. Failing that
 
         :param dt: the datetime to convert
