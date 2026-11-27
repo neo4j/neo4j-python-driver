@@ -193,7 +193,7 @@ def warn_unsupported_tzinfo_impl(tz: datetime.tzinfo) -> None:
         return
 
     msg = (
-        "The driver does not support the provided datetime.tzinfo"
+        "The driver does not support the provided datetime.tzinfo "
         f"implementation: {type(tz)}. This may result in unexpected or "
         "lossy data transmission. "
         "This warning may be turned into an error in a future version."
