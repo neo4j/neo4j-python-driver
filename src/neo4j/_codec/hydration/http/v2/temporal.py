@@ -308,7 +308,7 @@ def _dehydrate_zoned_datetime(
         raise ValueError(
             f"Year out of range ({MIN_YEAR:d}..{MAX_YEAR:d}) found {value}"
         )
-    value = value.replace(tzinfo=None)
+    local_value = value.replace(tzinfo=None)
     offset: datetime.timedelta | None
     offset = tz.utcoffset(None)
     if offset is None:
@@ -321,7 +321,7 @@ def _dehydrate_zoned_datetime(
                 f"the datetime {value!r}. Therefore, serialization of this "
                 "datetime is not possible."
             )
-    value_str = value.isoformat()
+    value_str = local_value.isoformat()
     if zone_name is None:
         tz_str = _format_tz_offset(offset)
         return make_value_dict("OffsetDateTime", f"{value_str}{tz_str}")
