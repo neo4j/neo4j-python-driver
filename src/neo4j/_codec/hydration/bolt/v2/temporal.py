@@ -131,8 +131,6 @@ if pd is not None:
         :type value: pandas.Timestamp
         :returns:
         """
-        if pd.isna(value):
-            return None
         if not MIN_YEAR <= value.year <= MAX_YEAR:
             # While we could encode years outside the range, they would fail
             # when retrieved from the database.
