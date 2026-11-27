@@ -39,6 +39,11 @@ from ......._optional_deps import (
     pd,
 )
 from ......._time_warnings import unsupported_tzinfo_warning
+from ..._common import (
+    CustomDstTimezone,
+    CustomFixedOffsetTimzone,
+    unsupported_tzinfo_dehydration_warning,
+)
 from .._base import HydrationHandlerTestBase
 
 
@@ -166,6 +171,17 @@ class TestTimeDehydration(HydrationHandlerTestBase):
         with pytest.raises(ValueError, match=r"\bsub-second\b.*\boffsets?\b"):
             transformer(dt)
 
+    def test_date_time_fixed_custom_offset(self, assert_transforms):
+        tz = CustomFixedOffsetTimzone(60)
+        with unsupported_tzinfo_warning(tz):
+            dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
+            assert_transforms(dt, Structure(b"F", 1539344261, 474716862, 3600))
+
+    def test_native_date_time_fixed_custom_offset(self, assert_transforms):
+        tz = CustomFixedOffsetTimzone(60)
+        dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
+        assert_transforms(dt, Structure(b"F", 1539344261, 474716000, 3600))
+
     @mark_skip_without_optional_dependency(pd)
     def test_pandas_date_time_fixed_offset(self, assert_transforms):
         dt = pd.Timestamp("2018-10-12T11:37:41.474716862+0100")
@@ -197,6 +213,22 @@ class TestTimeDehydration(HydrationHandlerTestBase):
         dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
         assert_transforms(dt, Structure(b"F", 1539344261, 474716000, -3600))
 
+    def test_date_time_fixed_negative_custom_offset(self, assert_transforms):
+        tz = CustomFixedOffsetTimzone(-60)
+        with unsupported_tzinfo_warning(tz):
+            dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
+            assert_transforms(
+                dt,
+                Structure(b"F", 1539344261, 474716862, -3600),
+            )
+
+    def test_native_date_time_fixed_negative_custom_offset(
+        self, assert_transforms
+    ):
+        tz = CustomFixedOffsetTimzone(-60)
+        dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
+        assert_transforms(dt, Structure(b"F", 1539344261, 474716000, -3600))
+
     @mark_skip_without_optional_dependency(pd)
     def test_pandas_date_time_fixed_negative_offset(self, assert_transforms):
         dt = pd.Timestamp("2018-10-12T11:37:41.474716862-0100")
@@ -210,12 +242,20 @@ class TestTimeDehydration(HydrationHandlerTestBase):
         )
 
     def test_native_date_time_zone_id(self, assert_transforms):
-        dt = datetime.datetime(
-            2018, 10, 12, 11, 37, 41, 474716, pytz.timezone("Europe/Stockholm")
-        )
+        tz = pytz.timezone("Europe/Stockholm")
+        dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
         assert_transforms(
             dt, Structure(b"f", 1539344261, 474716000, "Europe/Stockholm")
         )
+
+    def test_native_date_custom_time_zone_id(self, assert_transforms):
+        # custom timezone implementation
+        # => driver does not know how to extract a timezone name
+        # => falls back to offset + warning
+        tz = CustomDstTimezone("Europe/Stockholm")
+        dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
+        with unsupported_tzinfo_dehydration_warning(tz):
+            assert_transforms(dt, Structure(b"F", 1539344261, 474716000, 7200))
 
     @pytest.mark.parametrize("fold", (0, 1))
     def test_native_zone_info_zone_id(self, assert_transforms, fold):
