@@ -128,9 +128,26 @@ class TestTimeDehydration(HydrationHandlerTestBase):
             transformer(value)
 
     @mark_skip_without_optional_dependency(pd)
-    def test_pandas_local_date_time(self, assert_transforms):
-        dt = pd.Timestamp("2018-10-12T11:37:41.474716862")
-        assert_transforms(dt, Structure(b"d", 1539344261, 474716862))
+    @pytest.mark.parametrize(
+        ("dt_str", "fields"),
+        (
+            (
+                "2018-10-12T11:37:41.474716862",
+                (1539344261, 474716862),
+            ),
+            (
+                "9999-12-31T23:59:59.999",
+                (253402300799, 999000000),
+            ),
+            (
+                "0001-01-01T00:00:00",
+                (-62135596800, 0),
+            ),
+        ),
+    )
+    def test_pandas_local_date_time(self, dt_str, fields, assert_transforms):
+        dt = pd.Timestamp(dt_str)
+        assert_transforms(dt, Structure(b"d", *fields))
 
     @mark_skip_without_optional_dependency(pd)
     def test_pandas_nat_local_date_time(self, assert_transforms):

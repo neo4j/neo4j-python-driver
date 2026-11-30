@@ -207,12 +207,22 @@ class TestTimeDehydration(HydrationHandlerTestBase):
             transformer(value)
 
     @mark_skip_without_optional_dependency(pd)
-    def test_pandas_local_date_time(self, transformer: T_Transformer) -> None:
-        dt = pd.Timestamp("2018-10-12T11:37:41.474716862")
+    @pytest.mark.parametrize(
+        ("dt_str", "expected"),
+        (
+            ("2018-10-12T11:37:41.474716862", None),
+            ("9999-12-31T23:59:59.999", "9999-12-31T23:59:59.999000"),
+            ("0001-01-01T00:00:00", None),
+        ),
+    )
+    def test_pandas_local_date_time(
+        self, dt_str: str, expected: str | None, transformer: T_Transformer
+    ) -> None:
+        dt = pd.Timestamp(dt_str)
         encoded = transformer(dt)
         assert encoded == {
             "$type": "LocalDateTime",
-            "_value": "2018-10-12T11:37:41.474716862",
+            "_value": expected if expected is not None else dt_str,
         }
 
     @mark_skip_without_optional_dependency(pd)
