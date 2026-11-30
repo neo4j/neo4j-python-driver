@@ -402,6 +402,35 @@ class TestDateTime:
         assert dt_early + delta == dt_late
 
     @pytest.mark.parametrize(
+        ("dt", "delta"),
+        (
+            (
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                Duration(nanoseconds=1),
+            ),
+            (
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                Duration(nanoseconds=-1),
+            ),
+            (
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                timedelta(microseconds=1),
+            ),
+            (
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                timedelta(microseconds=-1),
+            ),
+        ),
+    )
+    def test_add_duration_overflow(
+        self,
+        dt: DateTime,
+        delta: Duration | timedelta,
+    ) -> None:
+        with pytest.raises(ValueError, match=r"\bout of range\b"):
+            _ = dt + delta
+
+    @pytest.mark.parametrize(
         ("datetime_cls", "delta_cls"),
         (
             (datetime, timedelta),  # baseline (what Python's datetime does)

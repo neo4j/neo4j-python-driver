@@ -1013,6 +1013,14 @@ class Date(_date_base_class, metaclass=_DateType):
         return cls.__new(ordinal, year, month, day)
 
     @classmethod
+    def _from_nonzero_ordinal(cls, ordinal: int) -> Date:
+        if ordinal <= 0 or ordinal > 3652059:
+            raise ValueError("Ordinal out of range (1..3652059)")
+        d = _datetime.fromordinal(ordinal)
+        year, month, day = _normalize_day(d.year, d.month, d.day)
+        return cls.__new(ordinal, year, month, day)
+
+    @classmethod
     def parse(cls, s: str) -> Date:
         """
         Parse a string to produce a :class:`.Date`.
@@ -1102,7 +1110,9 @@ class Date(_date_base_class, metaclass=_DateType):
             ) from None
         else:
             ordinal = clock_time.seconds // 86400
-            return Date.from_ordinal(ordinal + epoch.date().to_ordinal())
+            return Date._from_nonzero_ordinal(
+                ordinal + epoch.date().to_ordinal()
+            )
 
     @classmethod
     def is_leap_year(cls, year: int) -> bool:
@@ -1334,7 +1344,7 @@ class Date(_date_base_class, metaclass=_DateType):
                 if 1 <= new_days <= 27:
                     d.__day = new_days
                     return
-            d0 = Date.from_ordinal(d.__ordinal + days)
+            d0 = Date._from_nonzero_ordinal(d.__ordinal + days)
             d.__year, d.__month, d.__day = d0.__year, d0.__month, d0.__day
 
         if isinstance(other, Duration):
@@ -2535,7 +2545,9 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
             ticks = epoch.time().ticks + seconds * _NANO_SECONDS + nanoseconds
             days, ticks = divmod(ticks, 86400 * _NANO_SECONDS)
             ordinal += days
-            date_ = Date.from_ordinal(ordinal + epoch.date().to_ordinal())
+            date_ = Date._from_nonzero_ordinal(
+                ordinal + epoch.date().to_ordinal()
+            )
             time_ = Time.from_ticks(ticks)
             return cls.combine(date_, time_)
 
@@ -2849,8 +2861,8 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
                 86400 * other.days + other.seconds,
                 other.microseconds * 1000,
             )
-            days, seconds = _symmetric_divmod(t.seconds, 86400)
-            date_ = Date.from_ordinal(days + 1)
+            days, seconds = divmod(t.seconds, 86400)
+            date_ = Date._from_nonzero_ordinal(days + 1)
             time_ = Time.from_ticks(
                 _round_half_to_even(seconds * _NANO_SECONDS + t.nanoseconds)
             )
