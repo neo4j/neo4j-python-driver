@@ -2723,14 +2723,22 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
         other_norm = other_norm.replace(tzinfo=None)
         return self_norm, other_norm
 
+    def _clock_time_utc(self):
+        offset = self.utc_offset() or _timedelta(0)
+        offset_clock_time = _ClockTime(
+            offset.days * 86400 + offset.seconds,
+            offset.microseconds * 1000,
+        )
+        clock_time = self._to_clock_time()
+        return clock_time - offset_clock_time
+
     def __hash__(self):
         if self.nanosecond % 1000 == 0:
             return hash(self.to_native())
-        self_norm = self
-        utc_offset = self.utc_offset()
-        if utc_offset is not None:
-            self_norm -= utc_offset
-        return hash(self_norm.date()) ^ hash(self_norm.time())
+        since_unix_epoch = self._clock_time_utc()
+        hash_seconds = hash(since_unix_epoch.seconds)
+        hash_nanoseconds = hash(since_unix_epoch.nanoseconds)
+        return hash_seconds ^ hash_nanoseconds
 
     def __eq__(self, other: object) -> bool:
         """
@@ -2738,15 +2746,13 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
 
         Accepts :class:`.DateTime` and :class:`datetime.datetime`.
         """
-        if not isinstance(other, (_datetime, DateTime)):
+        if isinstance(other, _datetime):
+            return self.nanosecond % 1000 == 0 and self.to_native() == other
+        if not isinstance(other, DateTime):
             return NotImplemented
-        if self.utc_offset() == other.utcoffset():
-            return self.date() == other.date() and self.time() == other.time()
-        normalized = self._get_both_normalized(other, strict=False)
-        if normalized is None:
+        if (self.utc_offset() is None) ^ (other.utcoffset() is None):
             return False
-        self_norm, other_norm = normalized
-        return self_norm == other_norm
+        return self._clock_time_utc() == other._clock_time_utc()
 
     def __lt__(  # type: ignore[override]
         self, other: _datetime | DateTime
