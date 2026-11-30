@@ -2197,7 +2197,8 @@ class Time(_time_base_class, metaclass=_TimeType):
     def iso_format(self) -> str:
         """Return the :class:`.Time` as ISO formatted string."""
         h, m, s, ns = self.hour_minute_second_nanosecond
-        res = f"{h:02d}:{m:02d}:{s:02d}.{ns:09d}"
+        ns_str = f".{ns:09d}" if ns else ""
+        res = f"{h:02d}:{m:02d}:{s:02d}{ns_str}"
         offset = self.utc_offset()
         if offset is not None:
             offset_total_seconds = offset.total_seconds()
