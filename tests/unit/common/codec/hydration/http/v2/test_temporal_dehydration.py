@@ -360,7 +360,55 @@ class TestTimeDehydration(HydrationHandlerTestBase):
             "_value": f"2018-10-28T02:37:41.474716862{suffix}",
         }
 
-    # TODO: custom tzinfo implementations
+    @pytest.mark.parametrize(
+        ("dt", "expected"),
+        (
+            pytest.param(
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                "9999-12-31T23:59:59.999999999",
+                id="DateTime.max",
+            ),
+            pytest.param(
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                "0001-01-01T00:00:00",
+                id="DateTime.min",
+            ),
+            pytest.param(
+                datetime.datetime(9999, 12, 31, 23, 59, 59, 999999),
+                "9999-12-31T23:59:59.999999",
+                id="datetime.max",
+            ),
+            pytest.param(
+                datetime.datetime(1, 1, 1, 0, 0, 0, 0),
+                "0001-01-01T00:00:00",
+                id="datetime.min",
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        ("tz_id", "offset"),
+        (
+            ("Etc/GMT+12", "-12:00"),
+            ("Etc/GMT-12", "+12:00"),
+        ),
+    )
+    def test_date_time_zone_id_limits(
+        self,
+        dt: DateTime | datetime.datetime,
+        expected: str,
+        tz_id: str,
+        offset: str,
+        transformer: T_Transformer,
+    ) -> None:
+        suffix = f"{offset}[{tz_id}]"
+        dt = pytz.timezone(tz_id).localize(dt)
+
+        encdoed = transformer(dt)
+
+        assert encdoed == {
+            "$type": "ZonedDateTime",
+            "_value": f"{expected}{suffix}",
+        }
 
     @pytest.mark.parametrize(
         ("dst", "offset"),

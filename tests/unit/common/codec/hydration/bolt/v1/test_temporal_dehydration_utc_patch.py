@@ -46,6 +46,7 @@ class UTCPatchedTimeDehydrationMeta(type):
             "test_native_date_time_fixed_negative_custom_offset",
             "test_pandas_date_time_fixed_negative_offset",
             "test_date_time_zone_id",
+            "test_date_time_zone_id_limits",
             "test_native_date_time_zone_id",
             "test_native_date_custom_time_zone_id",
             "test_native_zone_info_zone_id",

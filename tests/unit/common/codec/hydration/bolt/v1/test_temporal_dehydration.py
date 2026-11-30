@@ -241,6 +241,54 @@ class TestTimeDehydration(HydrationHandlerTestBase):
             dt, Structure(b"f", 1539344261, 474716862, "Europe/Stockholm")
         )
 
+    @pytest.mark.parametrize(
+        ("dt", "s"),
+        (
+            pytest.param(
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                253402300799,
+                id="DateTime.max",
+            ),
+            pytest.param(
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                -62135596800,
+                id="DateTime.min",
+            ),
+            pytest.param(
+                datetime.datetime(9999, 12, 31, 23, 59, 59, 999999),
+                253402300799,
+                id="datetime.max",
+            ),
+            pytest.param(
+                datetime.datetime(1, 1, 1, 0, 0, 0, 0),
+                -62135596800,
+                id="datetime.min",
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        ("tz_id", "offset_s"),
+        (
+            ("Etc/GMT+12", -12 * 3600),
+            ("Etc/GMT-12", 12 * 3600),
+        ),
+    )
+    def test_date_time_zone_id_limits(
+        self,
+        dt: DateTime | datetime.datetime,
+        s: int,
+        tz_id: str,
+        offset_s: int,
+        assert_transforms,
+    ):
+        if isinstance(dt, DateTime):
+            ns = dt.nanosecond
+        else:
+            ns = dt.microsecond * 1000
+        tz = pytz.timezone(tz_id)
+        dt = dt.replace(tzinfo=tz)
+        assert_transforms(dt, Structure(b"f", s, ns, tz_id))
+
     def test_native_date_time_zone_id(self, assert_transforms):
         tz = pytz.timezone("Europe/Stockholm")
         dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
