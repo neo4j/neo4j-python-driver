@@ -34,7 +34,6 @@ from datetime import (
     datetime as _datetime,
     time as _time,
     timedelta as _timedelta,
-    timezone as _timezone,
     tzinfo as _tzinfo,
 )
 from functools import total_ordering as _total_ordering
@@ -44,7 +43,6 @@ from time import (
     mktime as _mktime,
     struct_time as _struct_time,
 )
-from zoneinfo import ZoneInfo as _ZoneInfo
 
 from .. import _typing as _t
 from .._warnings import deprecation_warn as _deprecation_warn
@@ -2470,40 +2468,11 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
         """
         Convert from a native Python :class:`datetime.datetime` value.
 
-        If the give class:`datetime.datetime` contains :attr:`datetime.tzinfo`
-        and that ``tzinfo`` is not a subclass of :class:`pytz.BaseTzInfo` a
-        conversion on a best-effort basis is attempted. Failing that
-
         :param dt: the datetime to convert
         """
-        # dt = cls._normalize_pytz_tzinfo(dt)
         return cls.combine(
             Date.from_native(dt.date()), Time.from_native(dt.timetz())
         )
-
-    @classmethod
-    def _normalize_pytz_tzinfo(cls, dt: _datetime) -> _datetime:
-        import pytz
-
-        utc_offset = None if dt.tzinfo is None else dt.tzinfo.utcoffset(dt)
-        if utc_offset is None or isinstance(dt.tzinfo, pytz.BaseTzInfo):
-            return dt
-        if isinstance(dt.tzinfo, _timezone):
-            utc_offset_sec = utc_offset.days * 86400 + utc_offset.seconds
-            utc_offset_min, utc_offset_sec = divmod(utc_offset_sec, 60)
-            if utc_offset.microseconds or utc_offset_sec != 0:
-                raise ValueError(
-                    "Timezone offset must be a whole number of minutes"
-                )
-            return dt.replace(tzinfo=pytz.FixedOffset(utc_offset_min))
-        if isinstance(dt.tzinfo, _ZoneInfo):
-            try:
-                new_tz = pytz.timezone(dt.tzinfo.key)
-            except pytz.UnknownTimeZoneError:
-                return dt
-            return dt.astimezone(new_tz)
-        # any other tzinfo implementation => don't attempt to normalize
-        return dt
 
     # TODO: 7.0 - remove public alias (copy over docstring)
     @classmethod
