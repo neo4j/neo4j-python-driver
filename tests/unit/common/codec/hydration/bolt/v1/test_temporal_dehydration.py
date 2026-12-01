@@ -38,11 +38,15 @@ from ......._optional_deps import (
     np,
     pd,
 )
-from ......._time_warnings import unsupported_tzinfo_warning
+from ......._time_warnings import (
+    maybe_unsupported_tzinfo_warning,
+    unsupported_tzinfo_warning,
+)
 from ..._common import (
     CustomDstTimezone,
     CustomFixedOffsetTimzone,
     unsupported_tzinfo_dehydration_warning,
+    variable_offset_tzinfo_dehydration_warning,
 )
 from .._base import HydrationHandlerTestBase
 
@@ -83,9 +87,75 @@ class TestTimeDehydration(HydrationHandlerTestBase):
         time = Time(1, 2, 3, 4, pytz.FixedOffset(60))
         assert_transforms(time, Structure(b"T", 3723000000004, 3600))
 
+    @pytest.mark.parametrize("tz", (pytz.timezone("Europe/Stockholm"),))
+    def test_time_dst_offset_pytz(self, tz, assert_transforms):
+        # TODO: 7.0 - this behavior is for backward compatibility.
+        #             The driver should raise an error in stead.
+        time = Time(1, 2, 3, 4, tz)
+        offset = tz.utcoffset(time)
+        assert offset is not None
+        offset_s = offset.days * 86400 + offset.seconds
+
+        with variable_offset_tzinfo_dehydration_warning(tz):
+            assert_transforms(time, Structure(b"T", 3723000000004, offset_s))
+
+    @pytest.mark.parametrize(
+        "tz",
+        (
+            zoneinfo.ZoneInfo("Europe/Stockholm"),
+            CustomDstTimezone("Europe/Stockholm"),
+        ),
+    )
+    def test_time_dst_offset(self, tz, transformer):
+        with maybe_unsupported_tzinfo_warning(tz):
+            time = Time(1, 2, 3, 4, tz)
+        with pytest.raises(ValueError, match=r"\bnon-fixed UTC offset\b"):
+            transformer(time)
+
+    def test_time_native_offset(self, assert_transforms):
+        tz = datetime.timezone(datetime.timedelta(minutes=60))
+        with unsupported_tzinfo_warning(tz):
+            time = Time(1, 2, 3, 4, tz)
+        assert_transforms(time, Structure(b"T", 3723000000004, 3600))
+
+    def test_time_custom_offset(self, assert_transforms):
+        tz = CustomFixedOffsetTimzone(60)
+        with unsupported_tzinfo_warning(tz):
+            time = Time(1, 2, 3, 4, tz)
+        assert_transforms(time, Structure(b"T", 3723000000004, 3600))
+
     def test_native_time(self, assert_transforms):
         time = datetime.time(1, 2, 3, 4, pytz.FixedOffset(60))
         assert_transforms(time, Structure(b"T", 3723000004000, 3600))
+
+    def test_native_time_native_offset(self, assert_transforms):
+        tz = datetime.timezone(datetime.timedelta(minutes=60))
+        time = datetime.time(1, 2, 3, 4, tz)
+        assert_transforms(time, Structure(b"T", 3723000004000, 3600))
+
+    def test_native_time_custom_offset(self, assert_transforms):
+        tz = CustomFixedOffsetTimzone(60)
+        time = datetime.time(1, 2, 3, 4, tz)
+        assert_transforms(time, Structure(b"T", 3723000004000, 3600))
+
+    def test_time_negative_offset(self, assert_transforms):
+        time = Time(1, 2, 3, 4, pytz.FixedOffset(-60))
+        assert_transforms(time, Structure(b"T", 3723000000004, -3600))
+
+    def test_time_native_negative_offset(self, assert_transforms):
+        tz = datetime.timezone(datetime.timedelta(minutes=-60))
+        with unsupported_tzinfo_warning(tz):
+            time = Time(1, 2, 3, 4, tz)
+        assert_transforms(time, Structure(b"T", 3723000000004, -3600))
+
+    def test_native_time_negative_offset(self, assert_transforms):
+        time = datetime.time(1, 2, 3, 4, pytz.FixedOffset(-60))
+        assert_transforms(time, Structure(b"T", 3723000004000, -3600))
+
+    def test_native_time_native_negative_offset(self, assert_transforms):
+        tz = datetime.timezone(datetime.timedelta(minutes=-60))
+        time = datetime.time(1, 2, 3, 4, tz)
+        assert_transforms(time, Structure(b"T", 3723000004000, -3600))
 
     def test_local_time(self, assert_transforms):
         time = Time(1, 2, 3, 4)

@@ -39,7 +39,10 @@ from ......._optional_deps import (
     np,
     pd,
 )
-from ......._time_warnings import unsupported_tzinfo_warning
+from ......._time_warnings import (
+    maybe_unsupported_tzinfo_warning,
+    unsupported_tzinfo_warning,
+)
 from ..._common import (
     CustomDstTimezone,
     CustomFixedOffsetTimzone,
@@ -98,6 +101,48 @@ class TestTimeDehydration(HydrationHandlerTestBase):
     ) -> None:
         encoded = transformer(time)
         assert encoded == {"$type": "Time", "_value": expected}
+
+    @pytest.mark.parametrize(
+        ("tz", "suffix"),
+        (
+            (datetime.timezone(datetime.timedelta(hours=1)), "+01:00"),
+            (datetime.timezone(datetime.timedelta(hours=-1)), "-01:00"),
+            (zoneinfo.ZoneInfo("Etc/UTC"), "+00:00"),
+            (zoneinfo.ZoneInfo("Etc/GMT+12"), "-12:00"),
+            (zoneinfo.ZoneInfo("Etc/GMT-12"), "+12:00"),
+            (CustomFixedOffsetTimzone(14 * 60), "+14:00"),
+            (CustomFixedOffsetTimzone(-10 * 60), "-10:00"),
+        ),
+    )
+    def test_time_alternative_offset(
+        self,
+        tz: datetime.tzinfo,
+        suffix: str,
+        transformer: T_Transformer,
+    ) -> None:
+        with unsupported_tzinfo_warning(tz):
+            time = Time(1, 2, 3, 4, tz)
+        expected = f"01:02:03.000000004{suffix}"
+        encoded = transformer(time)
+        assert encoded == {"$type": "Time", "_value": expected}
+
+    @pytest.mark.parametrize(
+        "tz",
+        (
+            pytz.timezone("Europe/Stockholm"),
+            zoneinfo.ZoneInfo("Europe/Stockholm"),
+            CustomDstTimezone("Europe/Stockholm"),
+        ),
+    )
+    def test_time_non_fixed_offset(
+        self,
+        tz: datetime.tzinfo,
+        transformer: T_Transformer,
+    ) -> None:
+        with maybe_unsupported_tzinfo_warning(tz):
+            time = Time(1, 2, 3, 4, tz)
+        with pytest.raises(ValueError, match=r"\bnon-fixed UTC offset\b"):
+            transformer(time)
 
     @pytest.mark.parametrize(
         ("time", "expected"),

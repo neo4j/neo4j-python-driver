@@ -33,7 +33,13 @@ from .....time import (
     Time,
 )
 from ....packstream import Structure
-from ..._common import warn_unsupported_tzinfo_impl
+from ..._common import (
+    warn_unsupported_tzinfo_impl,
+    warn_variable_offset_tzinfo_impl,
+)
+
+
+ANY_BUILTIN_DATETIME = datetime(1970, 1, 1)
 
 
 def get_date_unix_epoch():
@@ -113,12 +119,34 @@ def dehydrate_time(value):
         )
     else:
         raise TypeError("Value must be a neo4j.time.Time or a datetime.time")
-    if value.tzinfo:
-        return Structure(
-            b"T",
-            nanoseconds,
-            int(value.tzinfo.utcoffset(value).total_seconds()),
-        )
+
+    tzinfo = value.tzinfo
+    if tzinfo:
+        offset = tzinfo.utcoffset(None)
+        if offset is None:
+            utcoffset_func = tzinfo.utcoffset
+            try:
+                # TODO: 7.0 - remove backwards compatibility call and raise.
+                # Try it the legacy way. This happens to work with pytz, but is
+                # not obeying the `tzinfo` API contract as the argument should
+                # be a datetime, not a time.
+                offset = utcoffset_func(value)
+            except Exception:
+                pass
+            else:
+                if offset is not None:
+                    warn_variable_offset_tzinfo_impl(tzinfo)
+        if offset is None:
+            raise ValueError(
+                "Bolt protocol does not support time values with tzinfo with "
+                f"non-fixed UTC offset: {tzinfo!r} ({type(tzinfo)})"
+            ) from None
+        if offset.microseconds:
+            raise ValueError(
+                "Bolt protocol does not support sub-second UTC offsets."
+            )
+        offset_seconds = offset.days * 86400 + offset.seconds
+        return Structure(b"T", nanoseconds, offset_seconds)
     else:
         return Structure(b"t", nanoseconds)
 

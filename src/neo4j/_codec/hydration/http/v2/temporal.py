@@ -124,7 +124,16 @@ def hydrate_local_time(value: object) -> Time:
 
 
 def dehydrate_time(value: Time | datetime.time) -> ValueDict[str]:
-    tag = "LocalTime" if value.tzinfo is None else "Time"
+    tzinfo = value.tzinfo
+    has_tz = tzinfo is not None
+    has_offset = value.utcoffset() is not None
+    if has_tz and not has_offset:
+        tzinfo = value.tzinfo
+        raise ValueError(
+            "HTTP Query API does not support time values with tzinfo with "
+            f"non-fixed UTC offset: {tzinfo!r} ({type(tzinfo)})"
+        )
+    tag = "Time" if has_offset else "LocalTime"
     return make_value_dict(tag, value.isoformat())
 
 
