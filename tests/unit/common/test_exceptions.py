@@ -76,7 +76,8 @@ def test_bolt_connection_error_with_ssl_error():
 def test_bolt_security_error_with_ssl_cert_verification_error():
     cert_error = ssl.SSLCertVerificationError(
         1,
-        "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1000)",
+        "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+        "self-signed certificate in certificate chain (_ssl.c:1000)",
     )
     error = BoltSecurityError(
         "Failed to establish encrypted connection.",

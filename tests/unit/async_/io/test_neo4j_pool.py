@@ -762,9 +762,9 @@ async def test_failed_discovery_chains_errors(custom_routing_opener) -> None:
         await pool.acquire(READ_ACCESS, 30, TEST_DB1, None, None, None)
 
     exc = exc_info.value
-    assert (
-        str(exc)
-        == "Unable to retrieve routing information (all 4 router requests failed)"
+    assert str(exc) == (
+        "Unable to retrieve routing information "
+        + "(all 4 router requests failed)"
     )
     group = exc.__cause__
     assert isinstance(group, ExceptionGroup)
