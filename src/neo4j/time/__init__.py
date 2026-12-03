@@ -25,14 +25,16 @@ as a number of utility functions.
 
 from __future__ import annotations as _
 
+import os as _os
 import re as _re
+import sys as _sys
+import warnings as _warnings
 from datetime import (
     date as _date,
     datetime as _datetime,
     time as _time,
     timedelta as _timedelta,
     tzinfo as _tzinfo,
-    UTC as _UTC,
 )
 from functools import total_ordering as _total_ordering
 from re import compile as _re_compile
@@ -81,6 +83,8 @@ __all__ = [
     "UnixEpoch",
     "ZeroDate",
 ]
+
+_warn_skips = (_os.path.dirname(__file__),)
 
 
 MIN_INT64: _t.Final[int] = -(2**63)
@@ -218,6 +222,40 @@ def _normalize_day(year, month, day):
     raise ValueError(
         f"Day {day} out of range (1..{days_in_month}, -1, -2 ,-3)"
     )
+
+
+class UnsupportedTzinfoWarning(Warning):
+    """
+    Warning used for unsupported tzinfo implementations.
+
+    The driver's temporal types were designed to be used with ``pytz``.
+    Using other :class:`datetime.tzinfo` implementations is not supported and
+    is unlikely to work well. This warning may be turned into an error in a
+    future version.
+    """
+
+
+def _check_supported_tzinfo_impl(tz: _tzinfo | None) -> None:
+    if tz is None:
+        return
+
+    import pytz
+
+    if isinstance(tz, pytz.BaseTzInfo):
+        return
+
+    msg = (
+        "The driver and its temporal types were designed to be used with "
+        "pytz. Other datetime.tzinfo implementations are not supported "
+        f"and are unlikely to work well. Found {type(tz)}. "
+        "This warning may be turned into an error in a future version."
+    )
+    warn_cls = UnsupportedTzinfoWarning
+    sys = _sys  # help mypy
+    if sys.version_info >= (3, 12):
+        _warnings.warn(msg, warn_cls, skip_file_prefixes=_warn_skips)
+    else:
+        _warnings.warn(msg, warn_cls, stacklevel=2)
 
 
 # TODO: 7.0 - make private
@@ -916,9 +954,9 @@ class Date(_date_base_class, metaclass=_DateType):
         if tz is None:
             return cls._from_clock_time(_Clock().local_time(), UnixEpoch)
         else:
-            return (
-                DateTime.utc_now().replace(tzinfo=_UTC).astimezone(tz).date()
-            )
+            from pytz import utc
+
+            return DateTime.utc_now().replace(tzinfo=utc).astimezone(tz).date()
 
     @classmethod
     def utc_today(cls) -> Date:
@@ -968,6 +1006,14 @@ class Date(_date_base_class, metaclass=_DateType):
             return ZeroDate
         elif ordinal < 0 or ordinal > 3652059:
             raise ValueError("Ordinal out of range (0..3652059)")
+        d = _datetime.fromordinal(ordinal)
+        year, month, day = _normalize_day(d.year, d.month, d.day)
+        return cls.__new(ordinal, year, month, day)
+
+    @classmethod
+    def _from_nonzero_ordinal(cls, ordinal: int) -> Date:
+        if ordinal <= 0 or ordinal > 3652059:
+            raise ValueError("Ordinal out of range (1..3652059)")
         d = _datetime.fromordinal(ordinal)
         year, month, day = _normalize_day(d.year, d.month, d.day)
         return cls.__new(ordinal, year, month, day)
@@ -1062,7 +1108,9 @@ class Date(_date_base_class, metaclass=_DateType):
             ) from None
         else:
             ordinal = clock_time.seconds // 86400
-            return Date.from_ordinal(ordinal + epoch.date().to_ordinal())
+            return Date._from_nonzero_ordinal(
+                ordinal + epoch.date().to_ordinal()
+            )
 
     @classmethod
     def is_leap_year(cls, year: int) -> bool:
@@ -1294,7 +1342,7 @@ class Date(_date_base_class, metaclass=_DateType):
                 if 1 <= new_days <= 27:
                     d.__day = new_days
                     return
-            d0 = Date.from_ordinal(d.__ordinal + days)
+            d0 = Date._from_nonzero_ordinal(d.__ordinal + days)
             d.__year, d.__month, d.__day = d0.__year, d0.__month, d0.__day
 
         if isinstance(other, Duration):
@@ -1613,6 +1661,7 @@ class Time(_time_base_class, metaclass=_TimeType):
             + nanosecond
         )
         self.__unchecked_init(ticks, hour, minute, second, nanosecond, tzinfo)
+        _check_supported_tzinfo_impl(tzinfo)
 
     @classmethod
     def __unchecked_new(
@@ -1660,8 +1709,10 @@ class Time(_time_base_class, metaclass=_TimeType):
         if tz is None:
             return cls._from_clock_time(_Clock().local_time(), UnixEpoch)
         else:
+            from pytz import utc
+
             return (
-                DateTime.utc_now().replace(tzinfo=_UTC).astimezone(tz).timetz()
+                DateTime.utc_now().replace(tzinfo=utc).astimezone(tz).timetz()
             )
 
     @classmethod
@@ -1745,6 +1796,7 @@ class Time(_time_base_class, metaclass=_TimeType):
         """
         if not isinstance(ticks, int):
             raise TypeError("Ticks must be int")
+        _check_supported_tzinfo_impl(tz)
         if 0 <= ticks < 86400000000000:
             second, nanosecond = divmod(ticks, _NANO_SECONDS)
             minute, second = divmod(second, 60)
@@ -2143,7 +2195,8 @@ class Time(_time_base_class, metaclass=_TimeType):
     def iso_format(self) -> str:
         """Return the :class:`.Time` as ISO formatted string."""
         h, m, s, ns = self.hour_minute_second_nanosecond
-        res = f"{h:02d}:{m:02d}:{s:02d}.{ns:09d}"
+        ns_str = f".{ns:09d}" if ns else ""
+        res = f"{h:02d}:{m:02d}:{s:02d}{ns_str}"
         offset = self.utc_offset()
         if offset is not None:
             offset_total_seconds = offset.total_seconds()
@@ -2357,9 +2410,11 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
                 _ClockTime(timestamp) + _Clock().local_offset(), UnixEpoch
             )
         else:
+            from pytz import utc
+
             return (
                 cls.utc_from_timestamp(timestamp)
-                .replace(tzinfo=_UTC)
+                .replace(tzinfo=utc)
                 .astimezone(tz)
             )
 
@@ -2460,7 +2515,9 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
             ticks = epoch.time().ticks + seconds * _NANO_SECONDS + nanoseconds
             days, ticks = divmod(ticks, 86400 * _NANO_SECONDS)
             ordinal += days
-            date_ = Date.from_ordinal(ordinal + epoch.date().to_ordinal())
+            date_ = Date._from_nonzero_ordinal(
+                ordinal + epoch.date().to_ordinal()
+            )
             time_ = Time.from_ticks(ticks)
             return cls.combine(date_, time_)
 
@@ -2648,14 +2705,22 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
         other_norm = other_norm.replace(tzinfo=None)
         return self_norm, other_norm
 
+    def _clock_time_utc(self):
+        offset = self.utc_offset() or _timedelta(0)
+        offset_clock_time = _ClockTime(
+            offset.days * 86400 + offset.seconds,
+            offset.microseconds * 1000,
+        )
+        clock_time = self._to_clock_time()
+        return clock_time - offset_clock_time
+
     def __hash__(self):
         if self.nanosecond % 1000 == 0:
             return hash(self.to_native())
-        self_norm = self
-        utc_offset = self.utc_offset()
-        if utc_offset is not None:
-            self_norm -= utc_offset
-        return hash(self_norm.date()) ^ hash(self_norm.time())
+        since_unix_epoch = self._clock_time_utc()
+        hash_seconds = hash(since_unix_epoch.seconds)
+        hash_nanoseconds = hash(since_unix_epoch.nanoseconds)
+        return hash_seconds ^ hash_nanoseconds
 
     def __eq__(self, other: object) -> bool:
         """
@@ -2663,15 +2728,13 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
 
         Accepts :class:`.DateTime` and :class:`datetime.datetime`.
         """
-        if not isinstance(other, (_datetime, DateTime)):
+        if isinstance(other, _datetime):
+            return self.nanosecond % 1000 == 0 and self.to_native() == other
+        if not isinstance(other, DateTime):
             return NotImplemented
-        if self.utc_offset() == other.utcoffset():
-            return self.date() == other.date() and self.time() == other.time()
-        normalized = self._get_both_normalized(other, strict=False)
-        if normalized is None:
+        if (self.utc_offset() is None) ^ (other.utcoffset() is None):
             return False
-        self_norm, other_norm = normalized
-        return self_norm == other_norm
+        return self._clock_time_utc() == other._clock_time_utc()
 
     def __lt__(  # type: ignore[override]
         self, other: _datetime | DateTime
@@ -2768,8 +2831,8 @@ class DateTime(_date_time_base_class, metaclass=_DateTimeType):
                 86400 * other.days + other.seconds,
                 other.microseconds * 1000,
             )
-            days, seconds = _symmetric_divmod(t.seconds, 86400)
-            date_ = Date.from_ordinal(days + 1)
+            days, seconds = divmod(t.seconds, 86400)
+            date_ = Date._from_nonzero_ordinal(days + 1)
             time_ = Time.from_ticks(
                 _round_half_to_even(seconds * _NANO_SECONDS + t.nanoseconds)
             )
