@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import typing as t
+import zoneinfo
 
 import pytest
 import pytz
@@ -37,6 +38,12 @@ from ......._optional_deps import (
     mark_skip_without_optional_dependency,
     np,
     pd,
+)
+from ......._time_warnings import unsupported_tzinfo_warning
+from ..._common import (
+    CustomDstTimezone,
+    CustomFixedOffsetTimzone,
+    unsupported_tzinfo_dehydration_warning,
 )
 from .._base import HydrationHandlerTestBase
 
@@ -118,6 +125,24 @@ class TestTimeDehydration(HydrationHandlerTestBase):
         encoded = transformer(time)
         assert encoded == {"$type": "Time", "_value": expected}
 
+    @pytest.mark.parametrize(
+        ("tz", "suffix"),
+        (
+            (datetime.timezone(datetime.timedelta(minutes=1)), "+00:01"),
+            (datetime.timezone(datetime.timedelta(minutes=-1)), "-00:01"),
+            (CustomFixedOffsetTimzone(1), "+00:01"),
+            (CustomFixedOffsetTimzone(-1), "-00:01"),
+        ),
+    )
+    def test_native_time_alternative_tz(
+        self, tz: datetime.tzinfo, suffix: str, transformer: T_Transformer
+    ) -> None:
+        time = datetime.time(1, 2, 3, 4, tzinfo=tz)
+        encoded = transformer(time)
+
+        expected = f"01:02:03.000004{suffix}"
+        assert encoded == {"$type": "Time", "_value": expected}
+
     def test_local_time(self, transformer: T_Transformer) -> None:
         time = Time(1, 2, 3, 4)
         encoded = transformer(time)
@@ -182,12 +207,22 @@ class TestTimeDehydration(HydrationHandlerTestBase):
             transformer(value)
 
     @mark_skip_without_optional_dependency(pd)
-    def test_pandas_local_date_time(self, transformer: T_Transformer) -> None:
-        dt = pd.Timestamp("2018-10-12T11:37:41.474716862")
+    @pytest.mark.parametrize(
+        ("dt_str", "expected"),
+        (
+            ("2018-10-12T11:37:41.474716862", None),
+            ("9999-12-31T23:59:59.999", "9999-12-31T23:59:59.999000"),
+            ("0001-01-01T00:00:00", None),
+        ),
+    )
+    def test_pandas_local_date_time(
+        self, dt_str: str, expected: str | None, transformer: T_Transformer
+    ) -> None:
+        dt = pd.Timestamp(dt_str)
         encoded = transformer(dt)
         assert encoded == {
             "$type": "LocalDateTime",
-            "_value": "2018-10-12T11:37:41.474716862",
+            "_value": expected if expected is not None else dt_str,
         }
 
     @mark_skip_without_optional_dependency(pd)
@@ -198,89 +233,107 @@ class TestTimeDehydration(HydrationHandlerTestBase):
         encoded = transformer(dt)
         assert encoded == {"$type": "Null", "_value": None}
 
-    def test_date_time_fixed_offset(self, transformer: T_Transformer) -> None:
-        dt = DateTime(
-            2018, 10, 12, 11, 37, 41, 474716862, pytz.FixedOffset(60)
-        )
-        encoded = transformer(dt)
-        assert encoded == {
-            "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716862+01:00",
-        }
-
-    def test_native_date_time_fixed_offset(
-        self, transformer: T_Transformer
+    @pytest.mark.parametrize(
+        ("tz", "suffix"),
+        (
+            (pytz.FixedOffset(60), "+01:00"),
+            (pytz.FixedOffset(-60), "-01:00"),
+        ),
+    )
+    def test_date_time_fixed_offset(
+        self, tz: datetime.tzinfo, suffix: str, transformer: T_Transformer
     ) -> None:
-        dt = datetime.datetime(
-            2018, 10, 12, 11, 37, 41, 474716, pytz.FixedOffset(60)
-        )
-        encoded = transformer(dt)
-        assert encoded == {
-            "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716+01:00",
-        }
-
-    def test_date_time_fixed_native_offset(
-        self, transformer: T_Transformer
-    ) -> None:
-        tz = datetime.timezone(datetime.timedelta(minutes=60))
         dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
         encoded = transformer(dt)
         assert encoded == {
             "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716862+01:00",
+            "_value": f"2018-10-12T11:37:41.474716862{suffix}",
         }
 
-    def test_native_date_time_fixed_native_offset(
-        self, transformer: T_Transformer
+    @pytest.mark.parametrize(
+        ("tz", "suffix"),
+        (
+            (datetime.timezone(datetime.timedelta(minutes=1)), "+00:01"),
+            (datetime.timezone(datetime.timedelta(minutes=-1)), "-00:01"),
+            (CustomFixedOffsetTimzone(1), "+00:01"),
+            (CustomFixedOffsetTimzone(-1), "-00:01"),
+        ),
+    )
+    def test_date_time_alternative_fixed_offset(
+        self, tz: datetime.tzinfo, suffix: str, transformer: T_Transformer
     ) -> None:
-        tz = datetime.timezone(datetime.timedelta(minutes=60))
+        with unsupported_tzinfo_warning(tz):
+            dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
+            encoded = transformer(dt)
+        assert encoded == {
+            "$type": "OffsetDateTime",
+            "_value": f"2018-10-12T11:37:41.474716862{suffix}",
+        }
+
+    @pytest.mark.parametrize(
+        ("tz", "suffix"),
+        (
+            (pytz.FixedOffset(60), "+01:00"),
+            (pytz.FixedOffset(-60), "-01:00"),
+        ),
+    )
+    def test_native_date_time_fixed_offset(
+        self, tz: datetime.tzinfo, suffix: str, transformer: T_Transformer
+    ) -> None:
         dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
         encoded = transformer(dt)
         assert encoded == {
             "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716+01:00",
+            "_value": f"2018-10-12T11:37:41.474716{suffix}",
+        }
+
+    @pytest.mark.parametrize(
+        ("tz", "suffix"),
+        (
+            (datetime.timezone(datetime.timedelta(hours=1)), "+01:00"),
+            (datetime.timezone(datetime.timedelta(hours=-1)), "-01:00"),
+            (CustomFixedOffsetTimzone(60), "+01:00"),
+            (CustomFixedOffsetTimzone(-60), "-01:00"),
+        ),
+    )
+    def test_native_date_time_fixed_alternative_offset(
+        self, tz: datetime.tzinfo, suffix: str, transformer: T_Transformer
+    ) -> None:
+        dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
+        encoded = transformer(dt)
+        assert encoded == {
+            "$type": "OffsetDateTime",
+            "_value": f"2018-10-12T11:37:41.474716{suffix}",
         }
 
     @mark_skip_without_optional_dependency(pd)
+    @pytest.mark.parametrize(
+        ("input", "output"),
+        (
+            (
+                "2018-10-12T11:37:41.474716862+0100",
+                "2018-10-12T11:37:41.474716862+01:00",
+            ),
+            (
+                "2018-10-12T11:37:41.474716862-0100",
+                "2018-10-12T11:37:41.474716862-01:00",
+            ),
+        ),
+    )
     def test_pandas_date_time_fixed_offset(
-        self, transformer: T_Transformer
+        self, input: str, output: str, transformer: T_Transformer
     ) -> None:
-        dt = pd.Timestamp("2018-10-12T11:37:41.474716862+0100")
+        dt = pd.Timestamp(input)
         encoded = transformer(dt)
-        assert encoded == {
-            "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716862+01:00",
-        }
-
-    def test_date_time_fixed_negative_offset(
-        self, transformer: T_Transformer
-    ) -> None:
-        tz = pytz.FixedOffset(-60)
-        dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
-        encoded = transformer(dt)
-        assert encoded == {
-            "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716862-01:00",
-        }
-
-    def test_native_date_time_fixed_negative_offset(
-        self, transformer: T_Transformer
-    ) -> None:
-        tz = pytz.FixedOffset(-60)
-        dt = datetime.datetime(2018, 10, 12, 11, 37, 41, 474716, tz)
-        encoded = transformer(dt)
-        assert encoded == {
-            "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716-01:00",
-        }
+        assert encoded == {"$type": "OffsetDateTime", "_value": output}
 
     def test_date_time_fixed_negative_native_offset(
         self, transformer: T_Transformer
     ) -> None:
         tz = datetime.timezone(datetime.timedelta(minutes=-60))
-        dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
-        encoded = transformer(dt)
+        with unsupported_tzinfo_warning(tz):
+            dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
+            encoded = transformer(dt)
         assert encoded == {
             "$type": "OffsetDateTime",
             "_value": "2018-10-12T11:37:41.474716862-01:00",
@@ -297,36 +350,137 @@ class TestTimeDehydration(HydrationHandlerTestBase):
             "_value": "2018-10-12T11:37:41.474716-01:00",
         }
 
-    @mark_skip_without_optional_dependency(pd)
-    def test_pandas_date_time_fixed_negative_offset(
-        self, transformer: T_Transformer
+    @pytest.mark.parametrize(
+        ("dst", "offset"),
+        (
+            (True, "+02:00"),
+            (False, "+01:00"),
+        ),
+    )
+    def test_date_time_zone_id(
+        self, dst: bool, offset: str, transformer: T_Transformer
     ) -> None:
-        dt = pd.Timestamp("2018-10-12T11:37:41.474716862-0100")
+        tz = pytz.timezone("Europe/Stockholm")
+        local_dt = DateTime(2018, 10, 28, 2, 37, 41, 474716862)
+        dt = tz.localize(local_dt, dst)
         encoded = transformer(dt)
+        suffix = f"{offset}[Europe/Stockholm]"
+        assert encoded == {
+            "$type": "ZonedDateTime",
+            "_value": f"2018-10-28T02:37:41.474716862{suffix}",
+        }
+
+    @pytest.mark.parametrize(
+        ("dt", "expected"),
+        (
+            pytest.param(
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                "9999-12-31T23:59:59.999999999",
+                id="DateTime.max",
+            ),
+            pytest.param(
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                "0001-01-01T00:00:00",
+                id="DateTime.min",
+            ),
+            pytest.param(
+                datetime.datetime(9999, 12, 31, 23, 59, 59, 999999),
+                "9999-12-31T23:59:59.999999",
+                id="datetime.max",
+            ),
+            pytest.param(
+                datetime.datetime(1, 1, 1, 0, 0, 0, 0),
+                "0001-01-01T00:00:00",
+                id="datetime.min",
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        ("tz_id", "offset"),
+        (
+            ("Etc/GMT+12", "-12:00"),
+            ("Etc/GMT-12", "+12:00"),
+        ),
+    )
+    def test_date_time_zone_id_limits(
+        self,
+        dt: DateTime | datetime.datetime,
+        expected: str,
+        tz_id: str,
+        offset: str,
+        transformer: T_Transformer,
+    ) -> None:
+        suffix = f"{offset}[{tz_id}]"
+        dt = pytz.timezone(tz_id).localize(dt)
+
+        encdoed = transformer(dt)
+
+        assert encdoed == {
+            "$type": "ZonedDateTime",
+            "_value": f"{expected}{suffix}",
+        }
+
+    @pytest.mark.parametrize(
+        ("dst", "offset"),
+        (
+            (True, "+02:00"),
+            (False, "+01:00"),
+        ),
+    )
+    def test_native_date_time_zone_id(
+        self, dst: bool, offset: str, transformer: T_Transformer
+    ) -> None:
+        tz = pytz.timezone("Europe/Stockholm")
+        local_dt = datetime.datetime(2018, 10, 28, 2, 37, 41, 474716)
+        dt = tz.localize(local_dt, dst)
+        encoded = transformer(dt)
+        suffix = f"{offset}[Europe/Stockholm]"
+        assert encoded == {
+            "$type": "ZonedDateTime",
+            "_value": f"2018-10-28T02:37:41.474716{suffix}",
+        }
+
+    @pytest.mark.parametrize(
+        ("dst", "offset"),
+        (
+            (True, "+02:00"),
+            (False, "+01:00"),
+        ),
+    )
+    def test_native_date_native_time_zone_id(
+        self, dst: bool, offset: str, transformer: T_Transformer
+    ) -> None:
+        tz = zoneinfo.ZoneInfo("Europe/Stockholm")
+        fold = 0 if dst else 1
+        dt = datetime.datetime(2018, 10, 28, 2, 37, 41, 474716, tz, fold=fold)
+        encoded = transformer(dt)
+        suffix = f"{offset}[Europe/Stockholm]"
+        assert encoded == {
+            "$type": "ZonedDateTime",
+            "_value": f"2018-10-28T02:37:41.474716{suffix}",
+        }
+
+    @pytest.mark.parametrize(
+        ("dst", "offset"),
+        (
+            (True, "+02:00"),
+            (False, "+01:00"),
+        ),
+    )
+    def test_native_date_custom_time_zone_id(
+        self, dst: bool, offset: str, transformer: T_Transformer
+    ) -> None:
+        # custom timezone implementation
+        # => driver does not know how to extract a timezone name
+        # => falls back to offset + warning
+        tz = CustomDstTimezone("Europe/Stockholm")
+        fold = 0 if dst else 1
+        dt = datetime.datetime(2018, 10, 28, 2, 37, 41, 474716, tz, fold=fold)
+        with unsupported_tzinfo_dehydration_warning(tz):
+            encoded = transformer(dt)
         assert encoded == {
             "$type": "OffsetDateTime",
-            "_value": "2018-10-12T11:37:41.474716862-01:00",
-        }
-
-    def test_date_time_zone_id(self, transformer: T_Transformer) -> None:
-        tz = pytz.timezone("Europe/Stockholm")
-        dt = tz.localize(DateTime(2018, 10, 12, 11, 37, 41, 474716862))
-        # dt = DateTime(2018, 10, 12, 11, 37, 41, 474716862, tz)
-        encoded = transformer(dt)
-        assert encoded == {
-            "$type": "ZonedDateTime",
-            "_value": "2018-10-12T11:37:41.474716862+02:00[Europe/Stockholm]",
-        }
-
-    def test_native_date_time_zone_id(
-        self, transformer: T_Transformer
-    ) -> None:
-        tz = pytz.timezone("Europe/Stockholm")
-        dt = tz.localize(datetime.datetime(2018, 10, 12, 11, 37, 41, 474716))
-        encoded = transformer(dt)
-        assert encoded == {
-            "$type": "ZonedDateTime",
-            "_value": "2018-10-12T11:37:41.474716+02:00[Europe/Stockholm]",
+            "_value": f"2018-10-28T02:37:41.474716{offset}",
         }
 
     @mark_skip_without_optional_dependency(pd)
