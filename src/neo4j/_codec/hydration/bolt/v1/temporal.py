@@ -39,9 +39,6 @@ from ..._common import (
 )
 
 
-ANY_BUILTIN_DATETIME = datetime(1970, 1, 1)
-
-
 def get_date_unix_epoch():
     return Date(1970, 1, 1)
 

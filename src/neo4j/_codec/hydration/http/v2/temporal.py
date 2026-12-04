@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import datetime
 import re
 
 from ..... import _typing as t
@@ -44,12 +43,11 @@ from .._common import (
 
 
 if t.TYPE_CHECKING:
+    import datetime
+
     import numpy
 
     from .._common import ValueDict
-
-
-_ANY_BUILTIN_DATETIME = datetime.datetime(1970, 1, 1)
 
 
 def hydrate_date(value: object) -> Date:
