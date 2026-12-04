@@ -41,6 +41,7 @@ __all__ = [
     "GraphHydrator",
     "HydrationScope",
     "warn_unsupported_tzinfo_impl",
+    "warn_variable_offset_tzinfo_impl",
 ]
 
 
@@ -181,6 +182,24 @@ class HydrationScope:
 
 
 _warn_skips = (str(Path(__file__).resolve().parents[3]),)
+
+
+def warn_variable_offset_tzinfo_impl(tz: datetime.tzinfo) -> None:
+    if tz is None:
+        return
+
+    msg = (
+        "The driver does not support time values with datetime.tzinfo "
+        "implementations that don't have a fixed UTC offset: "
+        f"{tz!r} ({type(tz)}). This may result in unexpected or "
+        "lossy data transmission. "
+        "This warning may be turned into an error in a future version."
+    )
+    warn_cls = UnsupportedTzinfoWarning
+    if sys.version_info >= (3, 12):
+        warnings.warn(msg, warn_cls, skip_file_prefixes=_warn_skips)
+    else:
+        warnings.warn(msg, warn_cls, stacklevel=2)
 
 
 def warn_unsupported_tzinfo_impl(tz: datetime.tzinfo) -> None:

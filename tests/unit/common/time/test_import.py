@@ -42,6 +42,7 @@ MODULE_ATTRIBUTES = (
     ("Never", None),
     ("Time", None),
     ("UnixEpoch", None),
+    ("UnsupportedTzinfoWarning", None),
     ("ZeroDate", None),
 )
 

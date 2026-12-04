@@ -26,6 +26,21 @@ from neo4j._meta import copy_signature
 from neo4j.time import UnsupportedTzinfoWarning
 
 
+def variable_offset_tzinfo_dehydration_warning(
+    tzinfo: tzinfo,
+) -> t.AbstractContextManager:
+    return pytest.warns(
+        UnsupportedTzinfoWarning,
+        match=(
+            r"\bdatetime\.tzinfo implementations that don't have a fixed UTC "
+            r"offset\b.*"
+            rf"{re.escape(repr(tzinfo))}.*"
+            rf"{re.escape(tzinfo.__class__.__name__)}.*"
+            r"\bunexpected or lossy data transmission\b"
+        ),
+    )
+
+
 def unsupported_tzinfo_dehydration_warning(
     tzinfo: tzinfo,
 ) -> t.AbstractContextManager:
