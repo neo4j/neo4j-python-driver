@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import datetime
 import re
 
 from ..... import _typing as t
@@ -44,12 +43,11 @@ from .._common import (
 
 
 if t.TYPE_CHECKING:
+    import datetime
+
     import numpy
 
     from .._common import ValueDict
-
-
-_ANY_BUILTIN_DATETIME = datetime.datetime(1970, 1, 1)
 
 
 def hydrate_date(value: object) -> Date:
@@ -124,7 +122,16 @@ def hydrate_local_time(value: object) -> Time:
 
 
 def dehydrate_time(value: Time | datetime.time) -> ValueDict[str]:
-    tag = "LocalTime" if value.tzinfo is None else "Time"
+    tzinfo = value.tzinfo
+    has_tz = tzinfo is not None
+    has_offset = value.utcoffset() is not None
+    if has_tz and not has_offset:
+        tzinfo = value.tzinfo
+        raise ValueError(
+            "HTTP Query API does not support time values with tzinfo with "
+            f"non-fixed UTC offset: {tzinfo!r} ({type(tzinfo)})"
+        )
+    tag = "Time" if has_offset else "LocalTime"
     return make_value_dict(tag, value.isoformat())
 
 
