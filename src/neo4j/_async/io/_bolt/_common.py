@@ -275,9 +275,8 @@ async def receive_into_buffer(sock, buffer, n_bytes):
         buffer.data += bytearray(end - len(buffer.data))
     with memoryview(buffer.data) as view:
         while buffer.used < end:
-            n = await sock.recv_into(
-                view[buffer.used : end], end - buffer.used
-            )
+            with view[buffer.used : end] as part:
+                n = await sock.recv_into(part, end - buffer.used)
             if n == 0:
                 raise OSError("No data")
             buffer.used += n

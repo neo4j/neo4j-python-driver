@@ -18,14 +18,21 @@ import asyncio
 
 import pytest
 
-from neo4j._codec.packstream.v1 import Unpacker
+from neo4j._codec.packstream.v1 import (
+    UnpackableBuffer,
+    Unpacker,
+)
 from neo4j._exceptions import SocketDeadlineExceededError
-from neo4j._sync.io._bolt._common import Inbox
+from neo4j._sync.io._bolt._common import (
+    Inbox,
+    receive_into_buffer,
+)
 
 from ......_async_compat import mark_sync_test
 
 
 class InboxMockHolder:
+
     def __init__(self, mocker):
         self.socket_mock = mocker.Mock()
         self.socket_mock.getsockname.return_value = ("host", 1234)
@@ -138,3 +145,59 @@ def test_inbox_unpack_failure(mocker, error):
     assert exc.value is error
     mocks.on_error.assert_called_once_with(error)
     assert inbox._broken
+
+
+class _FlakyRecvSocket:
+    def __init__(self, error, data=b""):
+        self._error = error
+        self._data = data
+        self._failed = False
+
+    def getsockname(self):
+        return ("host", 1234)
+
+    def recv_into(self, buffer, nbytes):
+        if not self._failed:
+            self._failed = True
+            raise self._error
+        n = min(len(self._data), len(buffer), nbytes)
+        buffer[:n] = self._data[:n]
+        self._data = self._data[n:]
+        return n
+
+
+@mark_sync_test
+def test_receive_into_buffer_releases_slice_on_exception():
+    payload = b"x" * (UnpackableBuffer.initial_capacity + 10)
+    sock = _FlakyRecvSocket(RuntimeError("boom"), data=payload)
+    buffer = UnpackableBuffer()
+    kept = []
+
+    with pytest.raises(RuntimeError, match="boom") as exc_info:
+        receive_into_buffer(sock, buffer, 2)
+    kept.append(exc_info.value)
+
+    receive_into_buffer(sock, buffer, len(payload))
+    assert buffer.used == len(payload)
+    assert bytes(buffer.data[: buffer.used]) == payload
+    assert len(kept) == 1
+
+
+@mark_sync_test
+def test_inbox_buffer_grows_after_kept_receive_exception(mocker):
+    chunk_len = UnpackableBuffer.initial_capacity + 100
+    payload = b"y" * chunk_len
+    framed = chunk_len.to_bytes(2, "big") + payload + b"\x00\x00"
+    sock = _FlakyRecvSocket(RuntimeError("boom"), data=framed)
+    on_error = mocker.MagicMock()
+    inbox = Inbox(sock, on_error, Unpacker)
+    kept = []
+
+    with pytest.raises(RuntimeError, match="boom") as exc_info:
+        inbox._buffer_one_chunk()
+    kept.append(exc_info.value)
+
+    inbox._buffer_one_chunk()
+    assert inbox._buffer.used == chunk_len
+    assert bytes(inbox._buffer.data[:chunk_len]) == payload
+    assert len(kept) == 1
