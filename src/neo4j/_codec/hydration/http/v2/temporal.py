@@ -377,7 +377,7 @@ if np is not None:
 
     def dehydrate_np_datetime(
         value: numpy.datetime64,
-    ) -> ValueDict[str | None]:
+    ) -> ValueDict[str] | ValueDict[None]:
         """
         Dehydrator for ``numpy.datetime64`` values.
 
