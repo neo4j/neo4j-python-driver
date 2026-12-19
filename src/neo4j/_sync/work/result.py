@@ -948,15 +948,19 @@ class Result(NonConcurrentMethodChecker):
             )
         ]
 
-        def datetime_to_timestamp(x):
+        def datetime_to_timestamp(x: DateTime | Date | None):
             if not x:
                 return pd.NaT
             tzinfo = getattr(x, "tzinfo", None)
             if tzinfo is None:
-                return pd.Timestamp(x.iso_format())
-            return pd.Timestamp(
-                x.astimezone(pytz.UTC).iso_format()
-            ).astimezone(tzinfo)
+                timestamp = pd.Timestamp(x.iso_format())
+            else:
+                timestamp = pd.Timestamp(
+                    x.astimezone(pytz.UTC).iso_format()
+                ).astimezone(tzinfo)
+            if isinstance(x, DateTime):
+                timestamp = timestamp.as_unit("ns")
+            return timestamp
 
         df[dt_columns] = df[dt_columns].apply(
             lambda col: col.map(datetime_to_timestamp)

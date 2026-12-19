@@ -2412,6 +2412,10 @@ The Python Driver uses the built-in :class:`python:ResourceWarning` class to war
     :show-inheritance:
     :members:
 
+.. autoclass:: neo4j.time.UnsupportedTzinfoWarning
+    :show-inheritance:
+    :members:
+
 
 .. _filter-warnings-ref:
 

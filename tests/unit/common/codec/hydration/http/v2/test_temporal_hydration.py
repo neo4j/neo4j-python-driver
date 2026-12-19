@@ -38,6 +38,10 @@ if t.TYPE_CHECKING:
     from neo4j._codec.hydration.http._common import HydrationScopeHttp
 
 
+GmtP12 = pytz.timezone("Etc/GMT+12")
+GmtM12 = pytz.timezone("Etc/GMT-12")
+
+
 class TestTemporalHydration(HydrationHandlerTestBase):
     @pytest.fixture
     def hydration_handler(self) -> HydrationHandler:
@@ -279,6 +283,53 @@ class TestTemporalHydration(HydrationHandlerTestBase):
         assert res.error.__class__ is QueryApiHttpError
         assert "offset datetime string" in str(res.error)
         assert repr(value) in str(res.error)
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        (
+            pytest.param(
+                "9999-12-31T11:59:59.999999999-12:00[Etc/GMT+12]",
+                DateTime(9999, 12, 31, 11, 59, 59, 999999999, tzinfo=GmtP12),
+                id="DateTime.max[GMT+12]",
+            ),
+            pytest.param(
+                "9999-12-31T23:59:59.999999999+12:00[Etc/GMT-12]",
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999, tzinfo=GmtM12),
+                id="DateTime.max[GMT-12]",
+            ),
+            pytest.param(
+                "0001-01-01T00:00:00-12:00[Etc/GMT+12]",
+                DateTime(1, 1, 1, 0, 0, 0, 0, tzinfo=GmtP12),
+                id="DateTime.max[GMT+12]",
+            ),
+            pytest.param(
+                "0001-01-01T12:00:00+12:00[Etc/GMT-12]",
+                DateTime(1, 1, 1, 12, 0, 0, 0, tzinfo=GmtM12),
+                id="DateTime.max[GMT-12]",
+            ),
+        ),
+    )
+    def test_hydrate_date_time_zone_id_limits(
+        self,
+        value: str,
+        expected: DateTime,
+        hydration_scope: HydrationScopeHttp,
+    ) -> None:
+        encoded = {
+            "$type": "ZonedDateTime",
+            "_value": value,
+        }
+        res = hydration_scope.hydration_hooks[type(encoded)](encoded)
+
+        self.assert_is_hydrated_type(res, DateTime)
+        assert res.year == expected.year
+        assert res.month == expected.month
+        assert res.day == expected.day
+        assert res.hour == expected.hour
+        assert res.minute == expected.minute
+        assert res.second == expected.second
+        assert res.nanosecond == expected.nanosecond
+        assert res.tzinfo == expected.tzinfo
 
     def test_hydrate_local_date_time(
         self, hydration_scope: HydrationScopeHttp

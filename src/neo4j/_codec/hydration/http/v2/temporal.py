@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import datetime
 import re
 
 from ..... import _typing as t
@@ -36,6 +35,7 @@ from .....time import (
     MIN_YEAR,
     Time,
 )
+from ..._common import warn_unsupported_tzinfo_impl
 from .._common import (
     make_value_dict,
     value_as_str,
@@ -43,12 +43,11 @@ from .._common import (
 
 
 if t.TYPE_CHECKING:
+    import datetime
+
     import numpy
 
     from .._common import ValueDict
-
-
-_ANY_BUILTIN_DATETIME = datetime.datetime(1970, 1, 1)
 
 
 def hydrate_date(value: object) -> Date:
@@ -123,7 +122,16 @@ def hydrate_local_time(value: object) -> Time:
 
 
 def dehydrate_time(value: Time | datetime.time) -> ValueDict[str]:
-    tag = "LocalTime" if value.tzinfo is None else "Time"
+    tzinfo = value.tzinfo
+    has_tz = tzinfo is not None
+    has_offset = value.utcoffset() is not None
+    if has_tz and not has_offset:
+        tzinfo = value.tzinfo
+        raise ValueError(
+            "HTTP Query API does not support time values with tzinfo with "
+            f"non-fixed UTC offset: {tzinfo!r} ({type(tzinfo)})"
+        )
+    tag = "Time" if has_offset else "LocalTime"
     return make_value_dict(tag, value.isoformat())
 
 
@@ -294,18 +302,33 @@ def _dehydrate_zoned_datetime(
 ) -> ValueDict[str]:
     tz = value.tzinfo
     assert tz is not None
-    value = value.replace(tzinfo=None)
-    offset: datetime.timedelta | None
-    if isinstance(tz, datetime.timezone):
-        # offset of the timezone is constant, so any date will do
-        offset = tz.utcoffset(_ANY_BUILTIN_DATETIME)
-    else:
-        offset = tz.utcoffset(value)
-    if not isinstance(offset, datetime.timedelta):
-        raise TypeError(
-            f"Unsupported: date time with unknown offset type: {type(offset)}"
+    if (
+        pd is not None
+        and isinstance(value, pd.Timestamp)
+        and not MIN_YEAR <= value.year <= MAX_YEAR
+    ):
+        # While we could encode years outside the range, they would fail
+        # when retrieved from the database.
+        # At the time of writing, pandas itself restricts the years to this
+        # range. However, this might change in the future without it being
+        # a breaking change.
+        raise ValueError(
+            f"Year out of range ({MIN_YEAR:d}..{MAX_YEAR:d}) found {value}"
         )
-    value_str = value.isoformat()
+    local_value = value.replace(tzinfo=None)
+    offset: datetime.timedelta | None
+    offset = tz.utcoffset(None)
+    if offset is None:
+        if zone_name is None:
+            warn_unsupported_tzinfo_impl(tz)
+        offset = tz.utcoffset(value)
+        if offset is None:
+            raise ValueError(
+                f"tzinfo {tz!r} was unable to produce a UTC offset given "
+                f"the datetime {value!r}. Therefore, serialization of this "
+                "datetime is not possible."
+            )
+    value_str = local_value.isoformat()
     if zone_name is None:
         tz_str = _format_tz_offset(offset)
         return make_value_dict("OffsetDateTime", f"{value_str}{tz_str}")
@@ -327,7 +350,11 @@ def _format_tzinfo(
 def _format_tz_offset(
     offset: datetime.timedelta,
 ) -> str:
-    total_seconds = int(offset.total_seconds())
+    if offset.microseconds:
+        raise ValueError(
+            "HTTP/Query API does not support sub-second UTC offsets."
+        )
+    total_seconds = offset.days * 86400 + offset.seconds
     if not -64800 <= total_seconds <= 64800:
         raise ValueError("Unsupported: timezone offset outside valid range")
     if total_seconds < 0:
@@ -350,7 +377,7 @@ if np is not None:
 
     def dehydrate_np_datetime(
         value: numpy.datetime64,
-    ) -> ValueDict[str | None]:
+    ) -> ValueDict[str] | ValueDict[None]:
         """
         Dehydrator for ``numpy.datetime64`` values.
 

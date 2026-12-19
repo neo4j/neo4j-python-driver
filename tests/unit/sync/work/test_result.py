@@ -1322,6 +1322,25 @@ def _localize(tz: pytz.BaseTzInfo, dt: t.Any) -> t.Any:
                 columns=["all_none", "mixed", "n"],
             ),
         ),
+        # Column with mixed precision Timestamps
+        (
+            ["mixed_precision"],
+            [
+                [neo4j_time.DateTime(2000, 1, 1, 0, 0, 0)],
+                [neo4j_time.DateTime(2000, 1, 1, 0, 0, 0, 1000000)],
+                [neo4j_time.DateTime(2000, 1, 1, 0, 0, 0, 1000)],
+                [neo4j_time.DateTime(2000, 1, 1, 0, 0, 0, 1)],
+            ],
+            pd.DataFrame(
+                [
+                    [pd.Timestamp("2000-01-01T00:00:00")],
+                    [pd.Timestamp("2000-01-01T00:00:00.001")],
+                    [pd.Timestamp("2000-01-01T00:00:00.000001")],
+                    [pd.Timestamp("2000-01-01T00:00:00.000000001")],
+                ],
+                columns=["mixed_precision"],
+            ),
+        ),
         # Difficult timezones
         *(
             (

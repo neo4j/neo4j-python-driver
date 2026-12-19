@@ -120,6 +120,45 @@ class TestTemporalHydration(HydrationHandlerTestBase):
         assert isinstance(dt, BrokenHydrationObject)
         assert repr(b"i") in str(dt.error)
 
+    @pytest.mark.parametrize(
+        ("s", "dt_expected"),
+        (
+            pytest.param(
+                253402300799,
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                id="DateTime.max",
+            ),
+            pytest.param(
+                -62135596800,
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                id="DateTime.min",
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        ("tz_id", "offset_s"),
+        (
+            ("Etc/GMT+12", -12 * 3600),
+            ("Etc/GMT-12", 12 * 3600),
+        ),
+    )
+    def test_date_time_zone_id_limits(
+        self,
+        s: int,
+        dt_expected: DateTime,
+        tz_id: str,
+        offset_s: int,
+        hydration_scope,
+    ):
+        ns = dt_expected.nanosecond
+        struct = Structure(b"f", s, ns, tz_id)
+
+        dt = hydration_scope.hydration_hooks[Structure](struct)
+        assert isinstance(dt, DateTime)
+        assert dt.replace(tzinfo=None) == dt_expected
+        tz = pytz.timezone(tz_id).localize(dt.replace(tzinfo=None)).tzinfo
+        assert dt.tzinfo == tz
+
     def test_hydrate_local_date_time_structure(self, hydration_scope):
         struct = Structure(b"d", 1539344261, 474716862)
         dt = hydration_scope.hydration_hooks[Structure](struct)
@@ -195,4 +234,42 @@ class TestUTCPatchedTemporalHydration(TestTemporalHydration):
 
         TestTimeHydrationV2().test_hydrate_date_time_unknown_zone_id_structure(
             hydration_scope
+        )
+
+    @pytest.mark.parametrize(
+        ("s", "dt_expected"),
+        (
+            pytest.param(
+                253402300799,
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                id="DateTime.max",
+            ),
+            pytest.param(
+                -62135596800,
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                id="DateTime.min",
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        ("tz_id", "offset_s"),
+        (
+            ("Etc/GMT+12", -12 * 3600),
+            ("Etc/GMT-12", 12 * 3600),
+        ),
+    )
+    def test_date_time_zone_id_limits(
+        self,
+        s: int,
+        dt_expected: DateTime,
+        tz_id: str,
+        offset_s: int,
+        hydration_scope,
+    ):
+        from ..v2.test_temporal_hydration import (
+            TestTemporalHydration as TestTimeHydrationV2,
+        )
+
+        TestTimeHydrationV2().test_date_time_zone_id_limits(
+            s, dt_expected, tz_id, offset_s, hydration_scope
         )

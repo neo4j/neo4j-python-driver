@@ -14,6 +14,8 @@
 # limitations under the License.
 
 
+import datetime
+
 import pytest
 import pytz
 
@@ -88,3 +90,49 @@ class TestTemporalHydration(_TestTemporalHydration):
             exc = e
         assert exc.__class__ == res.error.__class__
         assert str(exc) == str(res.error)
+
+    @pytest.mark.parametrize(
+        ("s", "dt_expected"),
+        (
+            pytest.param(
+                253402300799,
+                DateTime(9999, 12, 31, 23, 59, 59, 999999999),
+                id="DateTime.max",
+            ),
+            pytest.param(
+                -62135596800,
+                DateTime(1, 1, 1, 0, 0, 0, 0),
+                id="DateTime.min",
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        ("tz_id", "offset_s"),
+        (
+            ("Etc/GMT+12", -12 * 3600),
+            ("Etc/GMT-12", 12 * 3600),
+        ),
+    )
+    def test_date_time_zone_id_limits(
+        self,
+        s: int,
+        dt_expected: DateTime,
+        tz_id: str,
+        offset_s: int,
+        hydration_scope,
+    ):
+        tz = pytz.timezone(tz_id).localize(dt_expected).tzinfo
+        try:
+            dt_expected.replace(tzinfo=tz).astimezone(pytz.UTC)
+        except (OverflowError, ValueError):
+            dt_expected += datetime.timedelta(seconds=offset_s)
+            s += offset_s
+
+        s -= offset_s
+        ns = dt_expected.nanosecond
+        struct = Structure(b"i", s, ns, tz_id)
+
+        dt = hydration_scope.hydration_hooks[Structure](struct)
+        assert isinstance(dt, DateTime)
+        assert dt.replace(tzinfo=None) == dt_expected
+        assert dt.tzinfo == tz
