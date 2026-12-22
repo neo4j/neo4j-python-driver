@@ -914,16 +914,17 @@ class Result(NonConcurrentMethodChecker):
             rows = []
             for record in self:
                 row = RecordTableRowExporter().transform(dict(record.items()))
-                if df_keys == row.keys():
+                row_keys = tuple(row.keys())
+                if df_keys == row_keys:
                     rows.append(row.values())
                 elif df_keys is None:
-                    df_keys = row.keys()
+                    df_keys = row_keys
                     rows.append(row.values())
                 elif df_keys is False:
                     rows.append(row)
                 else:
-                    # The rows have different keys. We need to pass a list
-                    # of dicts to pandas
+                    # The rows have different keys or key order. We need to
+                    # pass a list of dicts to pandas
                     rows = [dict(zip(df_keys, r, strict=True)) for r in rows]
                     df_keys = False
                     rows.append(row)
