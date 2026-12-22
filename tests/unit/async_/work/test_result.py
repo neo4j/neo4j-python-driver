@@ -1100,6 +1100,19 @@ async def test_to_df(keys, values, types, instances, test_default_expand):
             [[neo4j_time.DateTime(2022, 1, 2, 3, 4, 5, 6)]],
             ["object"],
         ),
+        (
+            ["invoice"],
+            [
+                [{"id": "0007", "name": "A"}],
+                [{"name": "B", "id": "0008"}],
+            ],
+            ["invoice{}.id", "invoice{}.name"],
+            [
+                ["0007", "A"],
+                ["0008", "B"],
+            ],
+            [PD_STR_DTYPE, PD_STR_DTYPE],
+        ),
     ),
 )
 @mark_skip_without_optional_dependency(pd)
