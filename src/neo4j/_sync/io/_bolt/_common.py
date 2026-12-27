@@ -31,6 +31,7 @@ from ....exceptions import (
 
 GQL_ERROR_AWARE_PROTOCOL = BoltProtocolVersion(5, 7)
 
+
 log = logging.getLogger("neo4j.io")
 
 
@@ -275,9 +276,8 @@ def receive_into_buffer(sock, buffer, n_bytes):
         buffer.data += bytearray(end - len(buffer.data))
     with memoryview(buffer.data) as view:
         while buffer.used < end:
-            n = sock.recv_into(
-                view[buffer.used : end], end - buffer.used
-            )
+            with view[buffer.used : end] as part:
+                n = sock.recv_into(part, end - buffer.used)
             if n == 0:
                 raise OSError("No data")
             buffer.used += n
