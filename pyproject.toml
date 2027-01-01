@@ -114,7 +114,6 @@ unasync = [
 test = [
     "coverage[toml] >= 7.16.2",
     {include-group = "dep-freezegun"},
-    "mock >= 5.2.0",
     "pytest >= 9.1.1",
     "pytest-asyncio >= 1.4.0",
     "pytest-benchmark >= 5.3.0",
@@ -128,7 +127,6 @@ typing = [
     "ty >= 0.0.84",
     "types-pytz >= 2026.4.0.20260926",
     "pandas-stubs >= 1.0.0, < 4.0.0",
-    "types-mock >= 5.2.0.20260518",
     {include-group = "dep-typing-extensions"},
     {include-group = "dep-project-dependencies"},
     # tests are also type-checked
@@ -236,7 +234,6 @@ use_parentheses = true
 
 
 [tool.pytest.ini_options]
-mock_use_standalone_module = true
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 timeout = 120
