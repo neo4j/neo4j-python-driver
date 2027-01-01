@@ -24,7 +24,7 @@ from ssl import (
     SSLContext,
     SSLSocket,
 )
-from unittest.mock import mock
+from unittest import mock
 
 import freezegun
 import pytest
