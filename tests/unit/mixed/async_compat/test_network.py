@@ -24,10 +24,10 @@ from ssl import (
     SSLContext,
     SSLSocket,
 )
+from unittest.mock import mock
 
 import freezegun
 import pytest
-from mock import mock
 
 import neo4j._async_compat.network._bolt_socket
 from neo4j import _typing as t

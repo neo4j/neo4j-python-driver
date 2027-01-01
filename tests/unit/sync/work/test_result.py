@@ -23,8 +23,8 @@ import typing as t
 import uuid
 import warnings
 from contextlib import suppress
+from unittest import mock
 
-import mock
 import pytest
 import pytz
 

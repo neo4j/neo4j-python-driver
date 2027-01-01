@@ -17,8 +17,8 @@
 from __future__ import annotations
 
 from contextlib import suppress
+from unittest import mock
 
-import mock
 import pytest
 
 from neo4j import _typing as t
